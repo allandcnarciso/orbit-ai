@@ -1,13 +1,28 @@
-"""Unit tests for the Typer entry point (ADR-022)."""
+"""Unit tests for the Typer entry point (ADR-022).
+
+Rich styles option names with escape sequences (it can even split ``--url``
+into two styled runs), so assertions strip ANSI with click's public ``unstyle``
+helper instead of comparing coloured text.
+"""
 
 from __future__ import annotations
 
+import pytest
+from click import unstyle
 from typer.testing import CliRunner
 
 from orbit import __version__
 from orbit.cli.main import app
 
 runner = CliRunner()
+
+HELP_OPTIONS = ("--url", "--lang", "--json", "--no-color", "--version")
+
+
+def _plain(text: str) -> str:
+    """Strip ANSI styling from captured output."""
+
+    return unstyle(text)
 
 
 def test_version_works_without_backend() -> None:
@@ -16,11 +31,23 @@ def test_version_works_without_backend() -> None:
     assert __version__ in result.stdout
 
 
-def test_help_lists_global_options() -> None:
+@pytest.mark.parametrize("color", [False, True])
+def test_help_lists_global_options(color: bool) -> None:
+    result = runner.invoke(app, ["--help"], color=color)
+    assert result.exit_code == 0
+    output = _plain(result.stdout)
+    for option in HELP_OPTIONS:
+        assert option in output
+
+
+def test_help_is_normalised_when_colour_is_forced(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FORCE_COLOR", "1")
     result = runner.invoke(app, ["--help"])
     assert result.exit_code == 0
-    for option in ("--url", "--lang", "--json", "--no-color", "--version"):
-        assert option in result.stdout
+    assert "\x1b" in result.stdout  # colour really is enabled
+    plain = _plain(result.stdout)
+    for option in HELP_OPTIONS:
+        assert option in plain
 
 
 def test_help_works_with_unreachable_url() -> None:
