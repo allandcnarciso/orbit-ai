@@ -49,6 +49,9 @@ Homepage = "https://github.com/allandcnarciso/orbit-ai"
 Repository = "https://github.com/allandcnarciso/orbit-ai"
 Issues = "https://github.com/allandcnarciso/orbit-ai/issues"
 
+[project.scripts]
+orbit = "orbit.cli.main:run"
+
 [tool.hatch.version]
 path = "orbit/__init__.py"
 

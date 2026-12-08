@@ -32,14 +32,18 @@ P2 is planned but not scheduled.
 
 Planning approved (M4-CLI-A, 2026-12-08); **no implementation started**.
 
-- [ ] CLI foundation: Typer/Rich entry point `orbit`, module layout, i18n bootstrap, shared error
-      envelope, `--help`/`--version`, exit codes.
+- [x] CLI foundation: Typer/Rich entry point `orbit`, module layout, i18n bootstrap, shared error
+      envelope, `--help`/`--version`, exit codes. Homologated (H-CLI-01…05, 2026-12-08); 89 tests.
+- [ ] M4-CLI.2 fixes from CLI-1: bare `orbit` should exit 0 like `orbit --url …` (today 2) and
+      `BrokenPipeError` in pipelines should exit quietly (today `orbit --help | head` exits 1).
 - [ ] Read-only commands: `orbit doctor`, `orbit status`, `orbit providers`, `orbit models`,
       `orbit models --set-default`, `orbit providers test <id>`.
 - [ ] Local backend discovery and controlled auto-start (loopback only, PID/port discovery,
       `--no-start`, `--url`).
 - [ ] `orbit chat`: conversation create/select, history, SSE streaming in the terminal,
-      cancellation (`Ctrl+C` / `/cancel`), resend-safe `client_message_id`.
+      cancellation (`Ctrl+C` / `/cancel`), resend-safe `client_message_id`; classify SSE EOF
+      **without** a terminal event as `stream_interrupted` in the consumer (parser already discards
+      the incomplete frame).
 - [ ] Setup wizard (first-run configuration using only real backend contracts; no credential
       storage in the browser).
 - [ ] CLI tests (unit + integration through the shared app factory), manual homologation script and

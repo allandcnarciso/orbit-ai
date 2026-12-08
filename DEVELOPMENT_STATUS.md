@@ -13,8 +13,22 @@ conversation management, packaging).
 > Naming: M1–M8 are *product* milestones. The "6.0-A…I" series was a **release train**, not
 > product Milestone 6 (which is tools and security).
 
+**M4-CLI.1 (CLI foundation) is implemented and homologated** (2026-12-08; H-CLI-01…H-CLI-05
+approved). The `orbit` entry point, the Typer/Rich shell, the injectable synchronous HTTP
+transport, loopback URL validation, the incremental SSE parser, the exit-code taxonomy, the three
+i18n catalogs and the human/JSON output layer are in place behind 89 new CLI tests (308 total).
+The next sub-step is **M4-CLI.2** (read-only commands); no chat, auto-start or setup wizard yet.
+
 ## Completed
 
+- M4-CLI.1 — native CLI foundation (2026-12-08, homologated): `orbit/cli` package with Typer/Rich,
+  `orbit` console script, `--version/--help/--url/--lang/--json/--no-color`, `CliContext`,
+  injectable synchronous `HttpTransport`, `ApiClient` with error-envelope mapping, loopback-only URL
+  validation (literal IPv4/IPv6, `localhost` normalisation, no DNS/proxy/redirect), incremental SSE
+  parser (fragmentation, CRLF/LF/CR, UTF-8, comments, multi-line `data:`, 1 MiB cap, incomplete
+  frame discarded at EOF), exit codes 0–6/130, pt-BR/en-US/es-ES catalogs with key parity, and
+  human/JSON output (one `{ok, data|error}` object). 89 CLI tests; suite 308 backend + 71 frontend.
+  No chat commands, auto-start or NDJSON streaming yet.
 - Release train 6.0-A…6.0-I (closed 2026-12-08): five organisation commits `bc5eeda` (providers),
   `dec7a3f` (storage/conversations), `3f823b4` (chat/SSE/API), `9981316` (web) and `829e3dd`
   (docs/CI); fast-forward publication `d90f4aa → 829e3dd` on `origin/main`; GitHub Actions run
@@ -166,16 +180,20 @@ conversation management, packaging).
 
 ## Pending
 
-- **M4-CLI** (next functional milestone): native Typer/Rich CLI (`orbit`, `chat`, `doctor`, `status`,
-  `models`, provider test), local backend discovery/auto-start, SSE streaming in the terminal,
-  i18n and the setup wizard. Planning only; no code written yet.
+- **M4-CLI.2** (next sub-step): read-only commands (`doctor`, `status`, `providers`, `models`,
+  `--set-default`, provider test). Two CLI-1 findings are scheduled here: make bare `orbit` exit 0
+  like `orbit --url …` (today it exits 2) and handle `BrokenPipeError` in pipelines (today
+  `orbit --help | head` exits 1).
+- **M4-CLI.4**: `orbit chat` plus the consumer-side classification of SSE EOF **without** a terminal
+  event as `stream_interrupted` (the parser already discards the incomplete frame).
 - Production readiness: authentication, automated coverage gate, multi-worker strategy, UI
   conversation management (delete/rename), packaging and deployment automation.
-- Product Milestones 5–8 afterwards (agent runtime → tools/security → memory/skills → packaging).
+- Windows remains planned but **not homologated**; no platform claim until tested.
+- Product Milestones 5–8 after M4 (agent runtime → tools/security → memory/skills → packaging).
 
 ## Latest test results
 
-Current (2026-12-08): `pytest -q` → **219 passed** (unit, integration, security);
+Current (2026-12-08): `pytest -q` → **308 passed** (219 backend + 89 CLI);
 `npm test` → **71 passed** (10 files); `ruff check .`, `ruff format --check .`, `mypy` (strict),
 ESLint, `tsc --noEmit` and `npm run build` all clean. GitHub Actions run `44633692578` is green for
 both jobs. Historical (2026-11-18, Phase 6): `pytest -q` → 140 passed.

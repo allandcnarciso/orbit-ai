@@ -250,3 +250,34 @@ Preparation only; every item needs explicit approval and a maintenance window.
 - [ ] One streaming round-trip, one cancellation, one provider failure and one history reload.
 - [ ] `/docs` reachable only from an authorised network (or disabled).
 - [ ] Confirm no credentials or database files are reachable over HTTP.
+
+## 9. CLI foundation homologation (M4-CLI.1, 2026-12-08)
+
+Status: **H-CLI-01…H-CLI-05 approved** by the product owner. Scope: the native CLI foundation only
+(no chat commands, auto-start, setup wizard or NDJSON streaming).
+
+Validated manually in the project venv, with the `orbit` console script installed editable:
+
+- `orbit --version` → `orbit 0.1.0.dev0`, exit 0; `orbit --help` → five global flags, exit 0; both
+  work with **no backend** running and no provider configured.
+- Loopback policy: external hosts, private ranges, credentials in the URL, non-http(s) schemes and
+  paths/queries/fragments are rejected with exit 2 and empty stdout; literal `127.0.0.1`, `::1` and
+  `localhost` (normalised to `127.0.0.1`) are accepted.
+- Locales: pt-BR, en-US and es-ES render the same failure in the selected language.
+- Output contract: `--json` writes exactly one `{ok, data|error{code,message,request_id}}` object to
+  stdout with stderr empty; human mode writes diagnostics to stderr only; exit 2 on usage errors.
+- SSE parser: fragmentation, CRLF/LF/CR, UTF-8 split across chunks, comments/keep-alive, multi-line
+  `data:`, unknown events and the 1 MiB cap. A stream that ends **without** a terminal event leaves
+  the incomplete frame discarded and fabricates no terminal event; classifying that as
+  `stream_interrupted` is the consumer's job (M4-CLI.4).
+
+Automated: 89 new CLI tests (unit + contract via `TestClient` + OpenAPI path coverage + AST
+import guard); full suite 308 backend + 71 frontend; `ruff check`, `ruff format --check` and `mypy`
+(54 files) clean; `pip check` clean with an unchanged 45-package venv.
+
+Open items:
+
+- Bare `orbit` exits 2 while `orbit --url …` exits 0 — unify in M4-CLI.2.
+- `orbit --help | head` exits 1 (BrokenPipeError) — handle in M4-CLI.2.
+- SSE EOF without a terminal event → `stream_interrupted` in the chat consumer (M4-CLI.4).
+- Windows remains planned but **not homologated**.
