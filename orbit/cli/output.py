@@ -16,6 +16,8 @@ from typing import Any, TextIO
 from rich.console import Console
 from rich.table import Table
 
+from orbit.cli.redact import environment_secrets, redact
+
 
 class Output:
     """Render results and errors to stdout/stderr according to the mode."""
@@ -31,6 +33,7 @@ class Output:
         self.json_output = json_output
         self._stdout = stdout if stdout is not None else sys.stdout
         self._stderr = stderr if stderr is not None else sys.stderr
+        self._secrets = environment_secrets()
         self._out = Console(
             file=self._stdout,
             no_color=no_color,
@@ -49,16 +52,16 @@ class Output:
     def human(self, message: str = "") -> None:
         """Write one human-readable line to stdout."""
 
-        self._out.print(message, markup=False, highlight=False, soft_wrap=True)
+        self._out.print(self._scrub(message), markup=False, highlight=False, soft_wrap=True)
 
     def table(self, headers: Sequence[str], rows: Sequence[Sequence[str]]) -> None:
         """Render a simple table on stdout."""
 
         table = Table(show_header=True, header_style="bold", box=None)
         for header in headers:
-            table.add_column(header)
+            table.add_column(self._scrub(header))
         for row in rows:
-            table.add_row(*row)
+            table.add_row(*(self._scrub(cell) for cell in row))
         self._out.print(table)
 
     def result(self, data: object) -> None:
@@ -87,22 +90,42 @@ class Output:
                     "ok": False,
                     "error": {
                         "code": code or "internal_error",
-                        "message": message,
-                        "request_id": request_id,
+                        "message": self._scrub(message),
+                        "request_id": self._scrub(request_id or "") or None,
                     },
                 }
             )
             return
-        self._err.print(message, markup=False, highlight=False, style="red", soft_wrap=True)
+        self._err.print(
+            self._scrub(message),
+            markup=False,
+            highlight=False,
+            style="red",
+            soft_wrap=True,
+        )
         if request_id:
             self._err.print(
-                f"request id: {request_id}",
+                f"request id: {self._scrub(request_id)}",
                 markup=False,
                 highlight=False,
                 style="dim",
                 soft_wrap=True,
             )
 
+    def warning(self, message: str) -> None:
+        """Write a non-fatal diagnostic to stderr (never to stdout)."""
+
+        self._err.print(
+            self._scrub(message),
+            markup=False,
+            highlight=False,
+            style="yellow",
+            soft_wrap=True,
+        )
+
+    def _scrub(self, text: str) -> str:
+        return redact(text, self._secrets)
+
     def _write_json(self, payload: Mapping[str, Any]) -> None:
-        self._stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
+        self._stdout.write(self._scrub(json.dumps(payload, ensure_ascii=False)) + "\n")
         self._stdout.flush()

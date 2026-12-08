@@ -30,14 +30,17 @@ P2 is planned but not scheduled.
 
 ## P1 — M4-CLI: native CLI and setup wizard (next milestone)
 
-Planning approved (M4-CLI-A, 2026-12-08); **no implementation started**.
+Planning approved (M4-CLI-A, 2026-12-08); CLI.1 and CLI.2 are homologated.
 
 - [x] CLI foundation: Typer/Rich entry point `orbit`, module layout, i18n bootstrap, shared error
       envelope, `--help`/`--version`, exit codes. Homologated (H-CLI-01…05, 2026-12-08); 89 tests.
-- [ ] M4-CLI.2 fixes from CLI-1: bare `orbit` should exit 0 like `orbit --url …` (today 2) and
-      `BrokenPipeError` in pipelines should exit quietly (today `orbit --help | head` exits 1).
-- [ ] Read-only commands: `orbit doctor`, `orbit status`, `orbit providers`, `orbit models`,
-      `orbit models --set-default`, `orbit providers test <id>`.
+- [x] M4-CLI.2 fixes from CLI-1: bare `orbit` exits 0 and broken pipes (`orbit --help | head`)
+      exit 0 silently.
+- [x] Read-only commands: `orbit doctor`, `orbit status`, `orbit providers`, `orbit models`,
+      `orbit models --set-default`, `orbit providers test <id>` (homologated H-CLI-06…15).
+- [ ] M4-CLI.5 debt: configurable client timeout + distinct timeout message; translate backend
+      messages via error codes; help formatting (`<bool>`/`<str>` rendering, option ordering);
+      explicit `models --refresh` (invalidate the 60 s discovery cache without running a provider test).
 - [ ] Local backend discovery and controlled auto-start (loopback only, PID/port discovery,
       `--no-start`, `--url`).
 - [ ] `orbit chat`: conversation create/select, history, SSE streaming in the terminal,

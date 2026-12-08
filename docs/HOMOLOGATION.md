@@ -277,7 +277,31 @@ import guard); full suite 308 backend + 71 frontend; `ruff check`, `ruff format 
 
 Open items:
 
-- Bare `orbit` exits 2 while `orbit --url …` exits 0 — unify in M4-CLI.2.
-- `orbit --help | head` exits 1 (BrokenPipeError) — handle in M4-CLI.2.
+- Bare `orbit` exited 2 while `orbit --url …` exited 0 — **fixed in M4-CLI.2** (both exit 0).
+- `orbit --help | head` exited 1 (BrokenPipeError) — **fixed in M4-CLI.2** (exit 0, silent).
 - SSE EOF without a terminal event → `stream_interrupted` in the chat consumer (M4-CLI.4).
 - Windows remains planned but **not homologated**.
+
+## 10. CLI read-only commands homologation (M4-CLI.2, 2026-12-08)
+
+Status: **H-CLI-06…H-CLI-15 concluded — 9 approved, H-CLI-07 approved with a reservation** (doctor
+must make the CLI/server path distinction explicit; fixed in M4-CLI.2-FIX). Environment: isolated
+loopback backend on `127.0.0.1:18742`, Ollama mock on `127.0.0.1:18743`, temporary SQLite under
+`/tmp/orbit-cli2h`, no external provider calls.
+
+Validated: `status` (human/JSON), `doctor` (CLI paths vs server), `providers` + `providers test`
+(success, unconfigured, unknown), `models` (catalog, default marker), `--set-default` confirmed by
+`GET /models/default`, backend offline (exit 3), client timeout (20 s, exit 3), provider timeout
+(server 2 s, exit 4), empty catalog with provider errors (now exit 4 in human and JSON), credential
+redaction with fictitious `sk-…`/Bearer/key/URL secrets (0 leaks), broken pipe (`PIPESTATUS` 0),
+bare help and three locales.
+
+Open items carried to M4-CLI.5: configurable client timeout and a dedicated “timed out” message;
+translation of backend-provided messages; help formatting. `doctor` inspects the CLI process
+environment, so its paths can differ from the server's — documented in the README CLI section.
+
+Follow-up checks **H-CLI-16…H-CLI-18 approved** (2026-12-08): the provider discovery cache has a
+**60 s TTL** (`MODEL_CACHE_TTL_SECONDS`); after expiry with the provider down, `orbit models` exits
+**4** in human and JSON (`ok:false`), while a healthy backend returns the catalog and exits **0**.
+Because only `orbit providers test <id>` invalidates the cache today, an explicit `--refresh` flag is
+registered as a **future M4-CLI.5 proposal** (not implemented).

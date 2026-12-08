@@ -58,7 +58,9 @@ class ApiClient:
         "/health",
         "/api/v1/system/info",
         "/api/v1/providers",
+        "/api/v1/providers/{provider_id}/test",
         "/api/v1/models",
+        "/api/v1/models/default",
         "/api/v1/conversations/{conversation_id}",
     )
 
@@ -81,6 +83,23 @@ class ApiClient:
     def conversation(self, conversation_id: str) -> dict[str, Any]:
         path = f"/api/v1/conversations/{conversation_id}"
         return cast("dict[str, Any]", self._request("GET", path))
+
+    def test_provider(self, provider_id: str) -> dict[str, Any]:
+        path = f"/api/v1/providers/{provider_id}/test"
+        return cast("dict[str, Any]", self._request("POST", path))
+
+    def default_model(self) -> dict[str, Any] | None:
+        return cast("dict[str, Any] | None", self._request("GET", "/api/v1/models/default"))
+
+    def set_default_model(self, provider: str, model: str) -> dict[str, Any]:
+        return cast(
+            "dict[str, Any]",
+            self._request(
+                "PUT",
+                "/api/v1/models/default",
+                json={"provider": provider, "model": model},
+            ),
+        )
 
     def _request(self, method: str, path: str, **kwargs: Any) -> Any:
         try:

@@ -7,12 +7,15 @@ helper instead of comparing coloured text.
 
 from __future__ import annotations
 
+import io
+import sys
+
 import pytest
 from click import unstyle
 from typer.testing import CliRunner
 
 from orbit import __version__
-from orbit.cli.main import app
+from orbit.cli.main import app, run
 
 runner = CliRunner()
 
@@ -53,6 +56,48 @@ def test_help_is_normalised_when_colour_is_forced(monkeypatch: pytest.MonkeyPatc
 def test_help_works_with_unreachable_url() -> None:
     result = runner.invoke(app, ["--url", "http://127.0.0.1:9", "--help"])
     assert result.exit_code == 0
+
+
+def test_bare_invocation_shows_help_and_exits_zero() -> None:
+    result = runner.invoke(app, [])
+    assert result.exit_code == 0
+    output = _plain(result.stdout)
+    for command in ("doctor", "status", "models", "providers"):
+        assert command in output
+
+
+def test_help_lists_read_only_commands() -> None:
+    result = runner.invoke(app, ["--help"])
+    assert result.exit_code == 0
+    output = _plain(result.stdout)
+    for command in ("doctor", "status", "models", "providers"):
+        assert command in output
+
+
+def test_models_set_default_requires_provider() -> None:
+    result = runner.invoke(app, ["models", "--set-default", "mock:latest"])
+    assert result.exit_code == 2
+    assert "--provider" in result.output
+
+
+def test_models_provider_requires_set_default() -> None:
+    result = runner.invoke(app, ["models", "--provider", "ollama"])
+    assert result.exit_code == 2
+
+
+def test_run_exits_zero_when_stdout_is_a_broken_pipe(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Broken(io.StringIO):
+        def write(self, text: str) -> int:
+            raise BrokenPipeError
+
+        def flush(self) -> None:
+            raise BrokenPipeError
+
+    monkeypatch.setattr(sys, "stdout", Broken())
+    monkeypatch.setattr("orbit.cli.main.app", lambda: print("help"))
+    with pytest.raises(SystemExit) as excinfo:
+        run()
+    assert excinfo.value.code == 0
 
 
 def test_non_loopback_url_exits_with_usage_code() -> None:

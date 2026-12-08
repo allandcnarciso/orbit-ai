@@ -21,11 +21,13 @@ class CliContext:
     locale: str
     translator: Translator
     output: Output
+    transport: HttpTransport | None = None
 
     def client(self, transport: HttpTransport | None = None) -> ApiClient:
         """Build an API client, injecting a transport when one is supplied."""
 
-        return ApiClient(transport or HttpxTransport(self.base_url), self.base_url)
+        resolved = transport or self.transport
+        return ApiClient(resolved or HttpxTransport(self.base_url), self.base_url)
 
 
 def build_context(
@@ -37,6 +39,7 @@ def build_context(
     settings: Settings | None = None,
     translator: Translator | None = None,
     output: Output | None = None,
+    transport: HttpTransport | None = None,
 ) -> CliContext:
     """Resolve settings, locale, loopback URL and output for a command."""
 
@@ -59,4 +62,5 @@ def build_context(
         locale=locale,
         translator=messages,
         output=renderer,
+        transport=transport,
     )

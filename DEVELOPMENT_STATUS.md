@@ -21,6 +21,11 @@ The next sub-step is **M4-CLI.2** (read-only commands); no chat, auto-start or s
 
 ## Completed
 
+- M4-CLI.2 — read-only commands (2026-12-08, homologated H-CLI-06…15): `orbit status`,
+  `orbit doctor`, `orbit providers [test ID]`, `orbit models [--set-default MODEL --provider P]`,
+  with human/Rich and single-object JSON output, three locales, exit codes 0/2/3/4/5, credential
+  redaction in every rendered string, and doctor reporting CLI-scoped paths separately from the
+  server. Bare `orbit` and broken-pipe pipelines exit 0.
 - M4-CLI.1 — native CLI foundation (2026-12-08, homologated): `orbit/cli` package with Typer/Rich,
   `orbit` console script, `--version/--help/--url/--lang/--json/--no-color`, `CliContext`,
   injectable synchronous `HttpTransport`, `ApiClient` with error-envelope mapping, loopback-only URL
@@ -180,12 +185,13 @@ The next sub-step is **M4-CLI.2** (read-only commands); no chat, auto-start or s
 
 ## Pending
 
-- **M4-CLI.2** (next sub-step): read-only commands (`doctor`, `status`, `providers`, `models`,
-  `--set-default`, provider test). Two CLI-1 findings are scheduled here: make bare `orbit` exit 0
-  like `orbit --url …` (today it exits 2) and handle `BrokenPipeError` in pipelines (today
-  `orbit --help | head` exits 1).
+- **M4-CLI.3** (next sub-step): backend discovery and controlled auto-start (loopback only, PID/start
+  time/executable identity, per-data-dir lock, 15 s startup budget, stop only CLI-owned instances).
 - **M4-CLI.4**: `orbit chat` plus the consumer-side classification of SSE EOF **without** a terminal
   event as `stream_interrupted` (the parser already discards the incomplete frame).
+- **M4-CLI.5** (debt registered during CLI.2 homologation): configurable client timeout and a
+  distinct “timed out” message; translation of backend-provided messages (e.g. unknown provider) via
+  error codes; help formatting (`<bool>`/`<str>` types, option ordering).
 - Production readiness: authentication, automated coverage gate, multi-worker strategy, UI
   conversation management (delete/rename), packaging and deployment automation.
 - Windows remains planned but **not homologated**; no platform claim until tested.

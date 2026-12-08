@@ -196,6 +196,44 @@ The setup wizard and remaining areas arrive in later phases.
 Design decisions are recorded in [ARCHITECTURE_DECISIONS.md](ARCHITECTURE_DECISIONS.md).
 Agent-facing engineering rules live in [AGENTS.md](AGENTS.md).
 
+## CLI (current)
+
+The `orbit` command is a thin client of the local API: it never opens the SQLite database and never
+duplicates backend rules (ADR-022). Install the console script in the project venv:
+
+```bash
+.venv/bin/python -m pip install -e . --no-deps
+orbit --version
+```
+
+| Command | What it does |
+| --- | --- |
+| `orbit status` | Backend `/health` and `/api/v1/system/info` |
+| `orbit doctor` | Read-only diagnosis of the **CLI** settings (data/log dirs, database path, URL) plus the server's health/identity |
+| `orbit providers` | List providers and capabilities |
+| `orbit providers test ID` | Run the connectivity probe for one provider |
+| `orbit models` | Aggregated catalog, marking the default model |
+| `orbit models --set-default MODEL --provider P` | Persist the default model selection |
+| `orbit chat` | Planned (M4-CLI.4), not implemented yet |
+
+Global flags come **before** the subcommand: `--url`, `--json`, `--lang` (`pt-BR`, `en-US`, `es-ES`),
+`--no-color`, `--version`, `--help`.
+
+```bash
+orbit --url http://127.0.0.1:18700 status
+orbit --url http://127.0.0.1:18700 --json models
+orbit --lang pt-BR --url http://127.0.0.1:18700 providers
+```
+
+Only literal loopback addresses are accepted (`127.0.0.1`, `::1`; `localhost` is normalised) — no
+DNS, redirects or environment proxies — because authentication does not exist yet. In `--json` mode
+stdout carries exactly one object: `{"ok": true, "data": …}` or
+`{"ok": false, "error": {"code", "message", "request_id"}}`; human diagnostics go to stderr and are
+scrubbed of credentials.
+
+Exit codes: `0` success · `1` internal · `2` usage/config · `3` backend unreachable · `4` provider
+unavailable/timeout · `5` not found · `6` validation · `130` interrupted.
+
 ## Roadmap
 
 1. Foundation — settings, logging, API bootstrap, SQLite + migrations, tests ✅
