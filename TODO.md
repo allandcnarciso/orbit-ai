@@ -30,7 +30,8 @@ P2 is planned but not scheduled.
 
 ## P1 — M4-CLI: native CLI and setup wizard (next milestone)
 
-Planning approved (M4-CLI-A, 2026-12-08); CLI.1 and CLI.2 are homologated.
+Planning approved (M4-CLI-A, 2026-12-08); CLI.1, CLI.2 and CLI.3.0 are homologated. CLI.3.0 is
+**awaiting publication** and CLI.3.1 is **not started**.
 
 - [x] CLI foundation: Typer/Rich entry point `orbit`, module layout, i18n bootstrap, shared error
       envelope, `--help`/`--version`, exit codes. Homologated (H-CLI-01…05, 2026-12-08); 89 tests.
@@ -38,11 +39,18 @@ Planning approved (M4-CLI-A, 2026-12-08); CLI.1 and CLI.2 are homologated.
       exit 0 silently.
 - [x] Read-only commands: `orbit doctor`, `orbit status`, `orbit providers`, `orbit models`,
       `orbit models --set-default`, `orbit providers test <id>` (homologated H-CLI-06…15).
+- [x] M4-CLI.3.0 backend identity and lifetime lock (homologated V2 H-CLI-36…43, incl. H-CLI-41-A/B):
+      canonical SHA-256 database identity, UUIDv4 `instance_id` exposed on `/system/info`, exclusive
+      persistent lock acquired before engine/migrations, SQLite allowlist (`timeout` finite only),
+      conservative local-filesystem check, directory ownership checks, server exit codes 75/78.
+      433 backend tests.
+- [ ] Publish M4-CLI.3.0 (commit/push awaiting explicit approval).
+- [ ] Homologate the managed server on Linux x86-64 and WSL2 (ARM64 is the homologated platform).
 - [ ] M4-CLI.5 debt: configurable client timeout + distinct timeout message; translate backend
       messages via error codes; help formatting (`<bool>`/`<str>` rendering, option ordering);
       explicit `models --refresh` (invalidate the 60 s discovery cache without running a provider test).
-- [ ] Local backend discovery and controlled auto-start (loopback only, PID/port discovery,
-      `--no-start`, `--url`).
+- [ ] Local backend discovery and controlled auto-start (M4-CLI.3.1 — not started): loopback only,
+      PID/port discovery, `--no-start`, `--url` never starting.
 - [ ] `orbit chat`: conversation create/select, history, SSE streaming in the terminal,
       cancellation (`Ctrl+C` / `/cancel`), resend-safe `client_message_id`; classify SSE EOF
       **without** a terminal event as `stream_interrupted` in the consumer (parser already discards

@@ -13,14 +13,26 @@ conversation management, packaging).
 > Naming: M1–M8 are *product* milestones. The "6.0-A…I" series was a **release train**, not
 > product Milestone 6 (which is tools and security).
 
-**M4-CLI.1 (CLI foundation) is implemented and homologated** (2026-12-08; H-CLI-01…H-CLI-05
-approved). The `orbit` entry point, the Typer/Rich shell, the injectable synchronous HTTP
-transport, loopback URL validation, the incremental SSE parser, the exit-code taxonomy, the three
-i18n catalogs and the human/JSON output layer are in place behind 89 new CLI tests (308 total).
-The next sub-step is **M4-CLI.2** (read-only commands); no chat, auto-start or setup wizard yet.
+**M4-CLI.1, M4-CLI.2 and M4-CLI.3.0 are implemented.** M4-CLI.3.0 (backend identity and lifetime
+lock) passed functional homologation **V2 on 2026-12-08**: 9/9 stages, 44 accumulated homologations
+(H-CLI-01…H-CLI-43, including H-CLI-41-A and H-CLI-41-B) and **433 backend tests**. Publication of
+M4-CLI.3.0 is **awaiting approval**; **M4-CLI.3.1** (discovery, `orbit serve`, `server
+start/status/stop`, auto-start) is **not started**. The temporary homologation servers were shut
+down.
 
 ## Completed
 
+- M4-CLI.3.0 — backend identity and lifetime lock (2026-12-08, homologated V2 H-CLI-36…43):
+  canonical database identity (SHA-256 of the resolved local SQLite path), UUIDv4 `instance_id`
+  (env-validated, v4 only) and `database_identity` exposed additively on `/api/v1/system/info`;
+  exclusive persistent `server.lock` (advisory, `0600`, `O_NOFOLLOW`, owner/mode/nlink checks, never
+  deleted) acquired by `run_server()` **before** engine, migrations and app startup;
+  `sqlite+aiosqlite` only, `timeout` finite within `0 … 2 147 483.647 s`, every other SQLite URL
+  parameter rejected; conservative local-filesystem check via `/proc/self/mountinfo`; database and
+  lock directory ownership plus group/world-write rejection; server exit codes **75** (lock held) and
+  **78** (configuration error). Embedded `create_app` stays outside the exclusivity contract and
+  in-memory SQLite is refused. 433 backend tests (up from 351); no discovery, `serve`, start/stop or
+  auto-start yet.
 - M4-CLI.2 — read-only commands (2026-12-08, homologated H-CLI-06…15): `orbit status`,
   `orbit doctor`, `orbit providers [test ID]`, `orbit models [--set-default MODEL --provider P]`,
   with human/Rich and single-object JSON output, three locales, exit codes 0/2/3/4/5, credential
@@ -181,12 +193,19 @@ The next sub-step is **M4-CLI.2** (read-only commands); no chat, auto-start or s
 
 ## In progress
 
-- None. Backend (Phases 1–6), Web UI Phases 1–4 and the basic functional homologation are complete.
+- None. M4-CLI.3.0 is functionally homologated and waiting for publication approval; M4-CLI.3.1 has
+  not been started.
 
 ## Pending
 
-- **M4-CLI.3** (next sub-step): backend discovery and controlled auto-start (loopback only, PID/start
-  time/executable identity, per-data-dir lock, 15 s startup budget, stop only CLI-owned instances).
+- **M4-CLI.3.0 publication** — functionally homologated (H-CLI-36…43); commit and push are awaiting
+  explicit approval.
+- **M4-CLI.3.1** (not started): backend discovery, `orbit serve`, `server start/status/stop` and
+  controlled auto-start (loopback only, PID/start time/executable/db identity, startup budget, stop
+  only CLI-owned instances).
+- **Platform homologation:** Linux ARM64 is the homologated server platform (this host). Linux
+  x86-64 and WSL2 are pending dedicated homologation runs; native Windows and macOS server support
+  is future work. Client CLI compatibility is tracked separately.
 - **M4-CLI.4**: `orbit chat` plus the consumer-side classification of SSE EOF **without** a terminal
   event as `stream_interrupted` (the parser already discards the incomplete frame).
 - **M4-CLI.5** (debt registered during CLI.2 homologation): configurable client timeout and a
@@ -199,11 +218,11 @@ The next sub-step is **M4-CLI.2** (read-only commands); no chat, auto-start or s
 
 ## Latest test results
 
-Current (2026-12-08): `pytest -q` → **308 passed** (219 backend + 89 CLI);
-`npm test` → **71 passed** (10 files); `ruff check .`, `ruff format --check .`, `mypy` (strict),
-ESLint, `tsc --noEmit` and `npm run build` all clean. GitHub Actions run `44633692578` is green for
-both jobs. Historical (2026-11-18, Phase 6): `pytest -q` → 140 passed.
-`ruff check .` → clean. `ruff format --check .` → clean. `mypy` (strict) → clean (41 files).
+Current (2026-12-08): `pytest -q` → **433 passed** backend (351 before M4-CLI.3.0);
+`npm test` → **71 passed** (10 files; frontend unchanged — not re-run in the documentation step);
+`ruff check .`, `ruff format --check .` and `mypy` (strict, 62 files) clean; `pip check` and
+`git diff --check` clean. Latest published CI (run `48141623543`, commit `a5c8b20`) is green for the
+Python and Node jobs. Historical (2026-12-08, M4-CLI.2): 351 backend + 71 frontend.
 Phase 5 evidence: 11 SSE lifecycle/cancellation/shutdown/persistence tests (immediate disconnect,
 disconnect after partial output, duplicate cancel, 12-iteration cancel/completion race, shutdown,
 no-open-transaction during streaming, registry cleanup, partial failure, empty stream, concurrent
@@ -255,8 +274,9 @@ success. Chat/cancel-focused suites were repeated 3× without failures.
 
 ## Next recommended action
 
-1. Review/approve this consolidation; commit/push only after explicit approval.
-2. Proceed to the CLI milestone; the Web UI Phase 4 work is complete and visually validated.
+1. Review/approve this consolidation; commit/push of M4-CLI.3.0 only after explicit approval.
+2. After publication, start M4-CLI.3.1 (discovery, `orbit serve`, `server start/status/stop`,
+   auto-start). M4-CLI.3.1 is **not** started.
 
 ## Phase 6 quality gate (2026-11-18)
 

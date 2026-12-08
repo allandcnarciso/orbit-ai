@@ -18,16 +18,33 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from orbit.core.config import Settings
+from orbit.core.instance import (
+    UnsupportedDatabaseError,
+    canonical_database_url,
+    validate_engine_database,
+)
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 
 
+def _resolved_database_url(settings: Settings) -> str:
+    """Open the canonical path when the database is a local file (ADR-023 §2)."""
+
+    try:
+        return canonical_database_url(settings)
+    except UnsupportedDatabaseError:
+        return settings.resolved_database_url
+
+
 def create_engine(settings: Settings) -> AsyncEngine:
     """Create the async engine for the configured database."""
+
     settings.ensure_directories()
-    sqlite_path = _prepare_sqlite_file(settings)
+    validate_engine_database(settings)
+    url = _resolved_database_url(settings)
+    sqlite_path = _prepare_sqlite_file(url)
     engine = create_async_engine(
-        settings.resolved_database_url,
+        url,
         echo=settings.debug,
         pool_pre_ping=True,
     )
@@ -38,14 +55,14 @@ def create_engine(settings: Settings) -> AsyncEngine:
     return engine
 
 
-def _prepare_sqlite_file(settings: Settings) -> Path | None:
+def _prepare_sqlite_file(url_string: str) -> Path | None:
     """Create the SQLite file with owner-only permissions when file-backed.
 
     The database will hold provider credentials and conversation history, so it
     must never be group/world readable. SQLite respects an existing file's mode;
     WAL/SHM siblings inherit the private parent directory.
     """
-    url = make_url(settings.resolved_database_url)
+    url = make_url(url_string)
     if url.get_backend_name() != "sqlite" or not url.database or url.database == ":memory:":
         return None
 
@@ -85,7 +102,7 @@ def run_migrations(settings: Settings) -> None:
     config = AlembicConfig()
     config.set_main_option("script_location", str(MIGRATIONS_DIR))
     # ConfigParser interpolation requires escaping percent signs in URLs.
-    config.set_main_option("sqlalchemy.url", settings.resolved_database_url.replace("%", "%%"))
+    config.set_main_option("sqlalchemy.url", _resolved_database_url(settings).replace("%", "%%"))
     command.upgrade(config, "head")
 
 

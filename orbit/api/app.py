@@ -19,6 +19,7 @@ from orbit.api.routes import health as health_routes
 from orbit.chat.engine import ConversationEngine
 from orbit.conversations.repository import ConversationRepository
 from orbit.core.config import APP_NAME, Settings, get_settings
+from orbit.core.instance import ServerInstance, create_instance
 from orbit.core.logging import configure_logging
 from orbit.providers.registry import build_registry
 from orbit.storage.db import Database, run_migrations
@@ -32,6 +33,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings: Settings = app.state.settings
     settings.ensure_directories()
     configure_logging(settings)
+
+    instance: ServerInstance | None = getattr(app.state, "instance", None)
+    if instance is None:
+        # Embedded usage (tests, ASGI transports) is outside the exclusivity
+        # contract: no lock is taken, and an unsupported database yields an
+        # empty identity instead of failing the request path.
+        instance = create_instance(settings, require_supported=False)
+        app.state.instance = instance
 
     database = Database(settings)
     app.state.db = database
@@ -78,11 +87,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         _logger.info("ORBIT AI stopped")
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *,
+    instance: ServerInstance | None = None,
+) -> FastAPI:
     """Build the ORBIT AI FastAPI application.
 
-    The app factory is used by the server entry point, the CLI and the tests so
-    all three share one configuration and one lifecycle.
+    The factory is shared by the server bootstrap and by embedded usage (tests,
+    ASGI transports). Embedded callers get an instance identity but take no
+    lifetime lock, which is owned by :func:`orbit.core.bootstrap.run_server`.
     """
     resolved = settings or get_settings()
     configure_logging(resolved)
@@ -99,6 +113,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = resolved
+    app.state.instance = instance
 
     app.add_middleware(RequestContextMiddleware)
     if resolved.cors_origins:

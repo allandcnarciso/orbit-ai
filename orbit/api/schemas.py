@@ -23,6 +23,8 @@ class SystemInfoResponse(BaseModel):
     platform: str
     architecture: str
     started_at: datetime
+    instance_id: str = ""
+    database_identity: str = ""
 
 
 class ErrorDetail(BaseModel):

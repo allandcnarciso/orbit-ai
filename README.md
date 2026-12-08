@@ -234,6 +234,32 @@ scrubbed of credentials.
 Exit codes: `0` success · `1` internal · `2` usage/config · `3` backend unreachable · `4` provider
 unavailable/timeout · `5` not found · `6` validation · `130` interrupted.
 
+### Managed server (current)
+
+Server databases must use `sqlite+aiosqlite://` with a finite `timeout` between `0` and
+`2 147 483.647` seconds (any other SQLite URL parameter is rejected, as are `file:` names,
+hardlinked databases, network filesystems and filesystems whose type cannot be verified). The
+database directory must be owned by the running user and must not be group/world writable.
+
+`python -m orbit` is the managed server entry point: it takes an exclusive lifetime lock next to the
+database **before** opening the engine or running migrations, so a second server on the same
+database refuses to start. Operational failures print one line to stderr (no traceback):
+
+| Exit | Meaning |
+| --- | --- |
+| `0` | clean shutdown |
+| `75` | another server already holds this database's lock |
+| `78` | configuration error (unsupported URL/parameter, non-finite `timeout`, unsafe lock file, invalid `ORBIT_INSTANCE_ID`) |
+
+`/api/v1/system/info` also reports `instance_id` (UUIDv4 per run) and `database_identity` (SHA-256
+of the canonical database path); both fields are additive. `ORBIT_INSTANCE_ID` is honoured only when
+it is a valid UUIDv4; unset means a fresh UUID.
+
+Platforms: Linux ARM64 is homologated for the managed server. Linux x86-64 and WSL2 are pending
+dedicated homologation runs; native Windows and macOS server support is future work. The CLI client
+is platform-separate (pure loopback HTTP/SSE). Overlay/bind mounts are accepted without a separate
+locking guarantee; `create_app` embedded usage takes no lock and in-memory SQLite is refused.
+
 ## Roadmap
 
 1. Foundation — settings, logging, API bootstrap, SQLite + migrations, tests ✅

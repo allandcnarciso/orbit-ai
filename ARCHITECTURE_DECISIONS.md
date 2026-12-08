@@ -802,3 +802,33 @@ best-effort for third-party output; logs are not rotated; `server stop` is unava
 
 **Pending decisions.** Windows stop strategy (needs a pidfd equivalent); log rotation policy (CLI.5);
 whether `--port 0` should exist; automatic migration of legacy servers.
+
+---
+
+**Update (2026-12-08) — implementation status and platform matrix (revision 4).** Every decision
+above stands; this update records what is implemented, what was homologated and what is merely
+planned.
+
+- **Implemented:** UUIDv4 `instance_id` (honoured from the environment only when it is a valid v4
+  UUID; `v1/v3/v5`, empty or invalid values are refused) and full SHA-256 `database_identity` over
+  the canonical database path, exposed additively on `/api/v1/system/info`; exclusive persistent
+  `server.lock` (advisory, `0600`, `O_NOFOLLOW`, regular file, owner/mode/`st_nlink` checks, never
+  deleted) acquired by `run_server()` **before** the engine, migrations and application startup;
+  database and lock directory ownership plus group/world-write rejection without mutating
+  permissions; SQLite restricted to `sqlite+aiosqlite://` with a finite `timeout` in
+  `0 … 2 147 483.647 s`; `uri`, `file:`, `mode`, `nolock`, `immutable`, `vfs`, `cache`, unknown and
+  duplicated parameters rejected; conservative local-filesystem check via `/proc/self/mountinfo`;
+  server exit codes **75** (lock held) and **78** (configuration error), leaving client CLI codes
+  untouched.
+- **Homologated platform:** **Linux ARM64** (this host) is homologated for the managed server.
+  **Linux x86-64** is expected to work and is **pending a dedicated homologation run**; **WSL2** is
+  pending homologation. **Native Windows and macOS** server support is future work. **Client CLI
+  compatibility** is tracked separately — the client is pure loopback HTTP/SSE and does not inherit
+  the server platform matrix.
+- **Limitations (no unproven guarantees):** overlay and bind mounts are accepted but their locking
+  semantics were not separately proven; network filesystems are rejected only when mountinfo
+  identifies them, and any unidentifiable filesystem is refused as unverifiable; the check is
+  Linux-only and does not exist on Windows/macOS. `create_app` embedded usage takes no lifetime lock
+  and is outside the exclusivity contract; in-memory SQLite is rejected because the file-based
+  migration lifespan cannot share it across connections. Homologation evidence is recorded in
+  `docs/HOMOLOGATION.md` §11; automated tests are not a platform homologation.

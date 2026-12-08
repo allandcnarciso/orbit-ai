@@ -305,3 +305,55 @@ Follow-up checks **H-CLI-16…H-CLI-18 approved** (2026-12-08): the provider dis
 **4** in human and JSON (`ok:false`), while a healthy backend returns the catalog and exits **0**.
 Because only `orbit providers test <id>` invalidates the cache today, an explicit `--refresh` flag is
 registered as a **future M4-CLI.5 proposal** (not implemented).
+
+## 11. Managed backend homologation (M4-CLI.3.0, 2026-12-08)
+
+Status: **M4-CLI.3.0-V2 approved** — 9/9 stages, 44 accumulated homologations (H-CLI-01…H-CLI-43,
+including H-CLI-41-A and H-CLI-41-B). Scope: backend identity and the lifetime lock only. Discovery,
+`orbit serve`, `server start/status/stop` and auto-start belong to M4-CLI.3.1 and are **not
+implemented**. The temporary homologation servers were shut down.
+
+### Real manual checks (executed against live loopback servers)
+
+| ID | Subject | Result |
+| --- | --- | --- |
+| H-CLI-36…40 | instance identity and exposure, lock exclusivity, crash release, restart, directory and hardlink handling | approved (per the homologation record) |
+| H-CLI-41-A | first part of the split check (server identity/lock surface) | approved |
+| H-CLI-41-B | second part of the split check | approved |
+| H-CLI-37 | `?timeout=nan` was **accepted** and started the server | **failed, fixed** — finite-number validation added; re-checked with `nan`, `inf`, `1e400`, negatives and duplicates → exit 78, no database or lock created; approved on re-run |
+| H-CLI-42, H-CLI-43 | closing checks and final shutdown of the temporary servers | approved |
+
+The detailed per-step observations for H36–H40, H41-A/B and H42–H43 live in the homologation session
+record; this file records the approved outcome and the reproducible commands, not reconstructed
+detail.
+
+### Automated evidence (simulated, not platform homologation)
+
+`pytest -q` → **433 passed** (351 before M4-CLI.3.0). Coverage includes canonical identity, UUIDv4
+validation, SQLite parameter allowlist with finite `timeout`, local-filesystem rejection (filesystem
+type injected), lock hardening, directory permissions, embedded-lifespan refusal of in-memory
+databases, exit codes 75/78, and real-process concurrency (two/four processes, `kill -9`, distinct
+`data_dir`s). These run on Linux ARM64 with temporary databases and injected/mock transports — they
+are **automated evidence**, not a substitute for running the server on x86-64, WSL2, Windows or
+macOS.
+
+### Limits recorded (no unsupported claims)
+
+Linux ARM64 is the homologated server platform. Linux x86-64 is *expected* to work but has **no
+dedicated run**; WSL2 is pending; native Windows and macOS server support is future work. Overlay and
+bind mounts are accepted but their locking semantics were not separately proven; network filesystems
+are rejected only when `/proc/self/mountinfo` identifies them, and any unidentifiable filesystem is
+refused as unverifiable. `create_app` embedded usage takes no lock and is outside the exclusivity
+contract. In-memory SQLite is refused by the engine. Client CLI compatibility is tracked separately.
+
+### Reproduce the H-CLI-37 fix
+
+```bash
+D=$(mktemp -d); chmod 700 "$D"
+for T in nan inf 1e400 -1 '1&timeout=2'; do
+  ORBIT_PORT=18790 ORBIT_DATA_DIR="$D" \
+    ORBIT_DATABASE_URL="sqlite+aiosqlite:///$D/orbit.db?timeout=$T" \
+    .venv/bin/python -m orbit; echo "$T -> $?"   # expect 78; no database or lock created
+done
+
+```
