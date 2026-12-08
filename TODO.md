@@ -3,25 +3,47 @@
 Prioritised development backlog. P0 blocks the current milestone; P1 is the next milestone;
 P2 is planned but not scheduled.
 
+> Naming: P-sections and M1–M8 refer to *product* milestones. The "6.0-A…I" series was a **release
+> train** (versioning/audit/publication), closed on 2026-12-08; it is not product Milestone 6.
+
 ## P0 — Milestone 1 close-out
 
 - [x] Install dependencies into `.venv` and run the full test suite (33 passed).
 - [x] Fix lint (`ruff`), format and type (`mypy --strict`) failures.
 - [x] Configure a git author identity and commit Milestone 1 locally (`05f2026`).
-- [ ] Confirm CI workflow passes once pushed (requires approval).
+- [x] Confirm CI workflow passes once pushed — run `44633692578` green on `829e3dd` (2026-11-19).
 
-## P0 — Homologation close-out and publication preparation
+## P0 — Homologation close-out, release train and publication
 
 - [x] Functional homologation H01…H08-B.3 approved (2026-11-19) on an isolated loopback stack
       (backend 18716, mock Ollama 18726, Vite 5187, temporary SQLite). Results and evidence matrix in
       `docs/HOMOLOGATION.md`.
 - [x] `docs/HOMOLOGATION.md`, `DEVELOPMENT_STATUS.md` and this file updated with the homologation
       result, security audit, quality gates and open blockers.
-- [ ] Organised commits per milestone (`docs/HOMOLOGATION.md` §6) — requires approval; nothing staged.
-- [ ] GitHub publication (remote `git@github.com:allandcnarciso/orbit-ai.git`): identity, diff review,
-      CI green on Node 20 + Python 3.12, tag `v0.1.0-dev` — requires approval.
+- [x] Organised commits A–E created and validated in isolation (`bc5eeda`, `dec7a3f`, `3f823b4`,
+      `9981316`, `829e3dd`).
+- [x] GitHub publication: fast-forward `d90f4aa → 829e3dd` on `origin/main` (2026-11-19); CI green;
+      no tag or release created.
+- [x] Release train 6.0-A…6.0-I formally closed (2026-12-08) after the post-publication audit.
 - [ ] Production deployment checklist: authentication, HTTPS/reverse proxy, data dir permissions,
       backups, health monitoring, single-worker constraint documented.
+
+## P1 — M4-CLI: native CLI and setup wizard (next milestone)
+
+Planning approved (M4-CLI-A, 2026-12-08); **no implementation started**.
+
+- [ ] CLI foundation: Typer/Rich entry point `orbit`, module layout, i18n bootstrap, shared error
+      envelope, `--help`/`--version`, exit codes.
+- [ ] Read-only commands: `orbit doctor`, `orbit status`, `orbit providers`, `orbit models`,
+      `orbit models --set-default`, `orbit providers test <id>`.
+- [ ] Local backend discovery and controlled auto-start (loopback only, PID/port discovery,
+      `--no-start`, `--url`).
+- [ ] `orbit chat`: conversation create/select, history, SSE streaming in the terminal,
+      cancellation (`Ctrl+C` / `/cancel`), resend-safe `client_message_id`.
+- [ ] Setup wizard (first-run configuration using only real backend contracts; no credential
+      storage in the browser).
+- [ ] CLI tests (unit + integration through the shared app factory), manual homologation script and
+      ADR-022 (CLI architecture).
 
 ## P1 — Milestone 2: model providers
 

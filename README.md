@@ -69,9 +69,6 @@ in the working directory. Secrets are read as `SecretStr` and are redacted from 
 | `ORBIT_LOG_JSON` | `false` | Emit JSON log lines |
 | `ORBIT_DOCS_ENABLED` | `true` | Serve `/docs` and `/openapi.json` |
 | `ORBIT_CORS_ORIGINS` | empty | Allowed browser origins (JSON list or comma-separated) |
-
-See [docs/INSTALL.md](docs/INSTALL.md), [docs/CONFIGURATION.md](docs/CONFIGURATION.md) and
-[docs/RUNNING.md](docs/RUNNING.md) for complete guides.
 | `ORBIT_OPENROUTER_API_KEY` | unset | OpenRouter credential (never commit) |
 | `ORBIT_OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | OpenRouter-compatible endpoint |
 | `ORBIT_OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Local Ollama endpoint |
@@ -79,6 +76,9 @@ See [docs/INSTALL.md](docs/INSTALL.md), [docs/CONFIGURATION.md](docs/CONFIGURATI
 | `ORBIT_PROVIDER_MAX_ATTEMPTS` | `3` | Retry attempts for transient provider failures |
 | `ORBIT_PROVIDER_RETRY_BACKOFF_SECONDS` | `0.5` | Base exponential backoff between retries |
 | `ORBIT_GENERATION_TIMEOUT_SECONDS` | `300` | Hard cap for one generation (both modes) |
+
+See [docs/INSTALL.md](docs/INSTALL.md), [docs/CONFIGURATION.md](docs/CONFIGURATION.md) and
+[docs/RUNNING.md](docs/RUNNING.md) for complete guides.
 
 Credentials belong in the OS keyring (planned) or `.env` during development.
 `.env` is git-ignored.
@@ -207,6 +207,11 @@ Agent-facing engineering rules live in [AGENTS.md](AGENTS.md).
 6. Tools and security — sandboxed tools, permissions, approvals, audit log
 7. Memory and skills — persistent memory, retrieval, skill registry
 8. Packaging and release — Linux/Windows installers, PyInstaller, CI builds
+
+> **Naming note.** The numbers above are *product* milestones (M1–M8). The "6.0-A…6.0-I" series
+> was the **release train** that versioned, audited and published the M1–M4 code (19/11/2026); it
+> is not product Milestone 6. Product **Milestone 6 is tools and security**, and the next functional
+> milestone is the remaining part of **M4 (CLI)**.
 
 ## Contributing
 

@@ -38,8 +38,11 @@ H08-B simulation details (deterministic, reversible, homologation mock only):
   terminal path already handled them.
 - Reversal: stop sending the markers (no state persists), or restore the pre-change copy of the
   mock over the current script and restart mock + backend.
-- Not yet reverted at the time of writing; the mock still carries the markers. The product build
-  is unaffected.
+- Status on 2026-12-08 (post-publication audit): the markers were **not** reverted. The homologation
+  backend (`127.0.0.1:18716`), the mock Ollama (`127.0.0.1:18726`) and the pre-existing dev backend
+  (`127.0.0.1:18700`) are still running in loopback and respond `200`; Vite (5187/5173) is stopped.
+  All three remain loopback-only and the product build is unaffected. Shutting them down or
+  reverting the mock requires **specific authorisation**; until then they are left untouched.
 
 What is **not** covered by this homologation: real inference quality (the mock is canned), live
 OpenRouter credentials, multi-worker deployments, authentication, and the UI conversation

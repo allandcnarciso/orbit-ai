@@ -488,3 +488,9 @@ so mid-stream keep-alive cannot be observed through it — the serialiser and th
 directly, and real uvicorn behaviour was observed in 5.3-C1 with curl. Browser-level UI validation
 against the Vite dev server is still pending because the process start is blocked by the approval
 layer; this must not be reported as validated until it actually runs.
+
+**Update (2026-12-08).** The pending browser validation was subsequently evidenced: Milestone 5.3-C3
+ran a headless Chromium → Vite → isolated backend session over CDP (create, stream, cancel, reload),
+and the functional homologation H01…H08-B.3 was approved by the product owner on 2026-11-19. The
+paragraph above is preserved as the state at decision time; the keep-alive design itself is
+unchanged.

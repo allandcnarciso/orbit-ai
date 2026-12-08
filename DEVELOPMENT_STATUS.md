@@ -1,16 +1,26 @@
 # Development Status
 
-Last updated: 2026-11-19
+Last updated: 2026-12-08
 
 ## Current milestone
 
-**Basic functional homologation COMPLETE (H01…H08-B.3 approved).** The product is ready for the
-versioning/publication preparation; a 1.0 release is still blocked by the items in
-`docs/HOMOLOGATION.md` §7 (coverage gate, authentication, multi-worker, UI conversation management,
-packaging). The CLI remains out of scope until the Web UI is approved.
+**Release train 6.0-A…6.0-I CLOSED and published** (versioning, audit and GitHub publication of
+the M1–M4 code; five commits, CI green on `829e3dd`). The next functional milestone is **M4-CLI**:
+the native Typer/Rich CLI and the setup wizard that complete product Milestone 4. A 1.0 release is
+still blocked by `docs/HOMOLOGATION.md` §7 (coverage gate, authentication, multi-worker, UI
+conversation management, packaging).
+
+> Naming: M1–M8 are *product* milestones. The "6.0-A…I" series was a **release train**, not
+> product Milestone 6 (which is tools and security).
 
 ## Completed
 
+- Release train 6.0-A…6.0-I (closed 2026-12-08): five organisation commits `bc5eeda` (providers),
+  `dec7a3f` (storage/conversations), `3f823b4` (chat/SSE/API), `9981316` (web) and `829e3dd`
+  (docs/CI); fast-forward publication `d90f4aa → 829e3dd` on `origin/main`; GitHub Actions run
+  `44633692578` completed **success** for both jobs (Python 3.12 and Node 20, all steps green);
+  post-publication audit confirmed HEAD == origin/main, clean tree and 219 backend + 71 frontend
+  tests. No tag or release was created.
 - Milestone 1: foundation (settings, logging, FastAPI bootstrap, SQLite + Alembic, tests, CI).
 - Verified `LICENSE` is the canonical Apache License 2.0 text.
 - Project packaging (`pyproject.toml`, hatchling, `orbit-ai` distribution, `orbit` package).
@@ -156,15 +166,19 @@ packaging). The CLI remains out of scope until the Web UI is approved.
 
 ## Pending
 
-- Versioning/publication preparation (organised commits, GitHub publication, release notes) — awaiting
-  explicit approval; nothing is staged or committed.
+- **M4-CLI** (next functional milestone): native Typer/Rich CLI (`orbit`, `chat`, `doctor`, `status`,
+  `models`, provider test), local backend discovery/auto-start, SSE streaming in the terminal,
+  i18n and the setup wizard. Planning only; no code written yet.
 - Production readiness: authentication, automated coverage gate, multi-worker strategy, UI
   conversation management (delete/rename), packaging and deployment automation.
-- Milestone 4 CLI; Milestones 5–8 afterwards.
+- Product Milestones 5–8 afterwards (agent runtime → tools/security → memory/skills → packaging).
 
 ## Latest test results
 
-`pytest -q` → **140 passed** (unit, integration, security) on 2026-11-18.
+Current (2026-12-08): `pytest -q` → **219 passed** (unit, integration, security);
+`npm test` → **71 passed** (10 files); `ruff check .`, `ruff format --check .`, `mypy` (strict),
+ESLint, `tsc --noEmit` and `npm run build` all clean. GitHub Actions run `44633692578` is green for
+both jobs. Historical (2026-11-18, Phase 6): `pytest -q` → 140 passed.
 `ruff check .` → clean. `ruff format --check .` → clean. `mypy` (strict) → clean (41 files).
 Phase 5 evidence: 11 SSE lifecycle/cancellation/shutdown/persistence tests (immediate disconnect,
 disconnect after partial output, duplicate cancel, 12-iteration cancel/completion race, shutdown,
@@ -173,7 +187,8 @@ conversations, failure→retry) plus 7 adapter-through-engine tests (OpenRouter 
 NDJSON/JSON, HTTP 500, timeout, malformed, empty). Critical concurrency tests (10) re-run 5× with
 no flakiness. No real provider credentials were used.
 
-Web UI Phase 4 (in `frontend/`): `npm run test` → **66 passed** (Vitest + Testing Library,
+Web UI Phase 4 (historical, 2026-11-18; current suite is 71 tests, see above) in `frontend/`:
+`npm run test` → **66 passed** (Vitest + Testing Library,
 including SSE reader cancellation/buffer limits, connection timeout, Markdown image blocking,
 keyboard/focus/Escape, live announcements, contrast, 409/5xx, history-reload failure, the 8 s
 fallback, and direct regressions for tagline/collapse/drawer, badge contrast, Settings width and
