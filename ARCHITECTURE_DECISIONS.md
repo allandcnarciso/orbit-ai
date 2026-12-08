@@ -494,3 +494,142 @@ ran a headless Chromium → Vite → isolated backend session over CDP (create, 
 and the functional homologation H01…H08-B.3 was approved by the product owner on 2026-11-19. The
 paragraph above is preserved as the state at decision time; the keep-alive design itself is
 unchanged.
+
+---
+
+## ADR-022 — Native CLI Architecture and Local Backend Lifecycle
+
+**Status: ACCEPTED (2026-12-08).** Approved by the product owner; implementation has not started yet —
+the CLI milestone (M4-CLI) is planned, not implemented.
+
+**Context.** Product Milestone 4 still lacks its native CLI. The CLI must give the same capabilities
+as the Web UI (providers, models, conversations, streaming chat) without becoming a second runtime:
+the backend already owns every business rule, the generation lifecycle and the only writer of the
+SQLite database (ADR-004, ADR-013…ADR-021). Two constraints collide if the CLI runs the app
+in-process: (a) a second process would open the same SQLite file and compete for the single writer;
+(b) the AGENTS.md rule says "no duplicated business logic between CLI and API; both use
+`orbit.api.app.create_app`". Authentication does not exist yet (ADR-011), so any surface must stay on
+loopback. A future Android/Desktop client will reuse the same HTTP contract, which makes the CLI the
+first external consumer and a de-facto contract test.
+
+**Decision.**
+
+1. *Thin client, single authority.* The CLI is a Typer application whose commands are **HTTP/SSE
+   clients** of the local API; Rich is used only for presentation. Business rules, persistence and
+   the generation lifecycle stay in the backend. `orbit serve` is the **only** CLI command that calls
+   `create_app`; every other command talks to a running server.
+2. *No database access.* The CLI never opens the SQLite file, never runs Alembic, and never imports
+   `orbit.storage`, `orbit.conversations`, `orbit.chat` or `orbit.api.routes`. It may import
+   `orbit.core.config` (`Settings`), `orbit.__version__` and `orbit.api.schemas` (pydantic DTOs, which
+   are a contract module, not business logic). An import-guard test enforces this boundary.
+3. *Synchronous HTTP client behind an injectable transport.* Commands use `httpx.Client`
+   (`follow_redirects=False`, `trust_env=False`). A small `HttpTransport` protocol wraps the client so
+   tests can inject `MockTransport` or a Starlette `TestClient`; `httpx.ASGITransport` is **never**
+   combined with the synchronous client (its interface is async-only). Streaming, disconnection and
+   cancellation are tested against a **real uvicorn server on an ephemeral loopback port**.
+4. *URL validation (security boundary).* Until authentication exists the CLI accepts only loopback:
+   literal `127.0.0.1` and `::1`; `localhost` is normalised to `127.0.0.1` explicitly; any other
+   hostname is rejected without resolution. URLs containing userinfo (`user:pass@`) are rejected, as
+   are `http(s)` URLs with a non-loopback port mapping after normalisation. `--allow-remote` is not
+   implemented, redirects and environment proxies stay disabled. Because only literal loopback
+   addresses are accepted, there is no DNS answer to rebind and the peer check does not depend on
+   private httpx internals; any additional transport-level verification (for example a future
+   hostname path) is specified in M4-CLI.3.
+5. *Server discovery and lifecycle.* A server is considered reusable when `/health` returns 200
+   **and** `/api/v1/system/info` reports the expected application name **and a compatible API v1
+   contract** (compatibility is defined by the API contract, independent of the product version).
+   An instance record (`<data_dir>/server.json`) is **not** required: a backend started manually by
+   the user is reusable once the handshake succeeds, and **reuse never implies ownership**. When no
+   compatible server exists the CLI may start one (M4-CLI.3) under a per-data-directory lock
+   (`server.lock`, `O_EXCL`, stale detection by PID **plus** process start time and executable
+   identity), with a bounded startup timeout (15 s) and an instance record (`pid`, `start_time`,
+   `executable`, `instance_id`, `data_dir`, `started_by_cli`). A second server for the same data
+   directory is never started. The CLI never terminates a process whose ownership it cannot prove.
+6. *Process identity.* PID alone is not proof: the record includes the process start time
+   (`/proc/<pid>/stat` on Linux, `GetProcessTimes` on Windows) and the executable identity. A PID that
+   was reused by another process is treated as a stale lock, not as ownership.
+7. *SSE parsing.* Incremental UTF-8 decoder; accepts CRLF, LF and lone CR; ignores comment lines
+   (`: keep-alive`); concatenates multiple `data:` fields with `\n`; ignores unknown event names;
+   caps a single frame at 1 MiB; discards an incomplete trailing frame at EOF with a warning; treats
+   EOF without a terminal event as `stream_interrupted`. Terminal events (`message.completed`,
+   `message.failed`, `message.cancelled`) carry the authoritative content and reason.
+8. *Output semantics.* TTY: Rich `Live` renders deltas and the final render is **replaced** by the
+   authoritative content (no duplication). Non-TTY: output is **buffered** until the terminal event
+   and then written once from the authoritative content — safe for pipes and logs. Conventional
+   commands under `--json` emit **one object**: `{"ok": true, "data": …}` on success or
+   `{"ok": false, "error": {"code", "message", "request_id"}}` on failure. Streaming commands emit
+   **NDJSON**: one object per `delta`, then a **single authoritative terminal event** — the stream
+   never repeats the final content in a second object. stdout never carries presentation text;
+   diagnostics go to stderr. `--stream-raw` is **postponed** and out of scope for this milestone.
+9. *Cancellation.* A synchronous client blocked in a socket read cannot issue `POST /cancel` on the
+   same connection, so cancellation uses a **separate short-lived `httpx.Client` in a worker thread**
+   (own timeout, no shared connection pool). First Ctrl+C (SIGINT handler in the main thread, portable
+   across Linux and Windows): request cancellation, keep reading until the terminal event or a bounded
+   wait (10 s). Second Ctrl+C: close the response (the backend persists `client_disconnect`), warn if
+   no terminal was observed, and exit 130. The generation lock is owned and released by the backend;
+   the CLI verifies the outcome with a follow-up `GET /conversations/{id}` and never edits the DB. If a
+   cancellation races with a natural completion, the **persisted state prevails**: the CLI reports the
+   terminal event that matches the persisted status (`completed` is not downgraded to `cancelled`) and
+   never substitutes its own guess.
+10. *Exit codes.* `0` success · `1` internal error · `2` usage/config · `3` backend unreachable or
+    shutting down · `4` provider unavailable/timeout · `5` resource not found · `6` validation ·
+    `130` user interruption. API `code` and `request_id` are preserved in human messages (stderr) and
+    in the JSON error object.
+11. *Internationalisation.* pt-BR, en-US and es-ES from the foundation, in typed catalogs that do not
+    import Typer/Rich, with parametrised messages, key-parity tests and `--lang`/`ORBIT_LANG`/locale
+    fallback. The catalogs **stay in `orbit/cli/i18n`** for this milestone (no shared `orbit/i18n`
+    package now); being presentation-independent, they can be reused by another surface later
+    without moving them first.
+12. *Portability.* Linux ARM64/x64 first; Windows paths are designed but **not homologated**. Process
+    identity, file locking (`fcntl` vs `msvcrt`), signal handling, console encoding and path handling
+    sit behind small abstractions so the commands stay platform-neutral. No platform is claimed as
+    supported before it is tested.
+
+**Alternatives.** *In-process CLI* (import `create_app`, call services directly): rejected — two
+writers on one SQLite file, duplicated lifecycle/registry semantics, and the Android client could not
+reuse anything. *Async CLI* (`AsyncClient` + `ASGITransport` in tests): deferred — Typer and signal
+handling are synchronous, and the async path adds complexity without a current requirement.
+*TestClient for everything*: rejected — it buffers the body, so streaming and cancellation cannot be
+observed. *Trusting `localhost`/DNS*: rejected — a hostname can resolve outside loopback.
+
+**Justifications.** The HTTP boundary is the only place where Web UI, CLI and a future Android client
+share one contract, and it keeps the single-writer SQLite invariant. Contract tests against
+`/openapi.json` plus real-socket streaming tests give the same fidelity as the homologation already
+performed for the Web UI.
+
+**Consequences and trade-offs.** The CLI cannot work without a server (auto-start arrives in
+M4-CLI.3), and it adds a client layer that must track the API contract; an OpenAPI contract test
+mitigates drift. Cancellation needs one extra thread and connection per interrupt. Stopping a server
+is restricted to instances proven to belong to the CLI (`started_by_cli` plus identity match); the
+full lifecycle rules — ownership, stale-lock recovery and stop semantics — are reviewed in
+M4-CLI.3. The CLI never gains direct database access, which is a feature, not a limitation.
+
+**Security constraints.** Loopback-only URLs with literal IPs, `localhost` normalisation, peer-address
+re-check, no redirects, no environment proxies, no credentials in URLs or logs (`SecretStr` and the
+existing redaction), no `--allow-remote`. Nothing may be exposed beyond `127.0.0.1`/`::1` until
+authentication exists (ADR-011).
+
+**Testing strategy.** Unit: SSE parser (fragmentation, CRLF/LF, UTF-8 split across chunks, multiple
+`data:` lines, comments, 1 MiB cap, incomplete frame, unknown event), exit-code mapping, URL
+validation/normalisation, i18n key parity, output formatting with `MockTransport`. Contract:
+TestClient against the real app for non-streaming endpoints, plus a test that every route/field the
+CLI uses exists in `/openapi.json`. Integration: real uvicorn on an ephemeral port for streaming,
+Ctrl+C cancellation, client disconnect and terminal timeout. Manual: a scripted homologation
+mirroring H01–H08.
+
+**Acceptance criteria.** `orbit --help`/`--version` work; only loopback URLs are accepted (tests for
+`localhost`, `::1`, arbitrary host, credentials, redirect, env proxy); streaming shows deltas and the
+authoritative content exactly once; first Ctrl+C yields a terminal `cancelled` and releases the
+generation lock; exit codes follow §10; `--json` emits exactly one `{ok, data|error}` object for
+conventional commands, while streaming emits NDJSON ending with a **single authoritative terminal
+event** (never a repeated content object); i18n parity passes for three locales; no CLI module imports
+storage/chat/routes.
+
+**Known limitations.** No authentication; Windows not homologated; no process management or auto-start
+yet (M4-CLI.3); cancellation relies on a helper thread; terminal Markdown rendering is plain text;
+model pricing is not displayed (the API does not define units).
+
+**Pending decisions.** The detailed NDJSON schema (field names and event payloads) must be specified
+**before M4-CLI.4**; auto-start ownership, stale-lock recovery, stop semantics and any additional
+transport-level peer verification are reviewed in M4-CLI.3; the cancellation bounded wait (10 s) is
+validated in M4-CLI.4; Windows remains planned but not homologated.

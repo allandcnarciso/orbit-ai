@@ -40,7 +40,8 @@ Run the narrowest relevant tests while iterating; run the full suite before decl
 - Imports: standard library, third-party, first-party (`orbit.*`), alphabetised.
 - New module → docstring stating responsibility; no empty placeholder packages.
 - New persistent state → Alembic revision; never rely on `create_all` in application code.
-- No duplicated business logic between CLI and API; both use `orbit.api.app.create_app`.
+- No duplicated business logic between CLI and API: `orbit serve` uses `orbit.api.app.create_app`,
+  while client commands talk to the running API over HTTP/SSE (ADR-022).
 
 ## Security rules
 
