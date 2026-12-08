@@ -633,3 +633,172 @@ model pricing is not displayed (the API does not define units).
 **before M4-CLI.4**; auto-start ownership, stale-lock recovery, stop semantics and any additional
 transport-level peer verification are reviewed in M4-CLI.3; the cancellation bounded wait (10 s) is
 validated in M4-CLI.4; Windows remains planned but not homologated.
+
+---
+
+## ADR-023 — CLI Backend Lifecycle: Instance Identity, Locks and Ownership
+
+**Status: ACCEPTED (revision 3, 2026-12-08).** Complements ADR-022; nothing here is implemented yet.
+
+**Context.** ADR-022 requires the CLI to discover, reuse and (optionally) start a local backend and to
+stop only servers it provably owns. Revisions 1–2 mixed lock scopes, deleted lock files, used an
+unavailable pidfd API, and left aliasing, legacy servers, record integrity and log secrecy
+underspecified. Revision 3 closes those gaps and fixes the scope to what can actually be verified:
+one local, file-backed SQLite database per server.
+
+**Decision.**
+
+1. *Instance identity.* Each server run has a UUIDv4 that is stable for the whole lifespan and
+   exposed as an additive `instance_id` field on `/api/v1/system/info`. A CLI that starts a server
+   generates the UUID itself and passes it through `ORBIT_INSTANCE_ID`; the server uses that value
+   when it is a valid UUID and generates one otherwise. This makes ownership verifiable: the CLI only
+   claims a server whose reported `instance_id` equals the UUID it generated. A server answering
+   `/health` without `instance_id` is **legacy**: reusable, never managed, never stoppable.
+
+2. *Database identity — path based, local, file-backed only.* The identity is the resolved path of the
+   SQLite file (`Path(realpath(dirname)).joinpath(basename)` via `resolve(strict=False)`), so
+   symlinks, `..`, relative paths and every equivalent `database_url` collapse to one value even
+   before the file exists. The canonical value is the **full SHA-256 hex digest** of that path;
+   abbreviated forms are a presentation concern only. Lifecycle ownership is restricted to a local
+   file-backed SQLite database: `:memory:`, non-SQLite URLs and network filesystems are rejected for
+   start/stop as unverifiable (a manually started server there remains reachable through the API but
+   is outside this ADR's guarantees). The identity is exposed opaquely as
+   `database_identity: "sha256:<64 hex>"` in `/system/info` — no paths, no credentials.
+
+3. *Hardlinks are rejected, not supported.* When the database file exists with `st_nlink > 1`, every
+   supported entry point refuses to start. Two hardlinked paths would otherwise produce two identities
+   while sharing one file. A hardlink created while a server is running is a documented limitation.
+
+4. *Lock location is derived from the identity.* For a file-backed database the two lock files live
+   next to it — `<db_parent>/.orbit.<db_name>.server.lock` and `.orbit.<db_name>.control.lock` — with
+   the parent created `0700` when missing. Two `data_dir`s or `database_url` spellings that reach the
+   same file therefore contend on the same locks. `--url` never participates in locking.
+
+5. *Two advisory locks, never deleted.*
+
+   | Lock | Holder | Mode | Lifetime |
+   | --- | --- | --- | --- |
+   | `*.server.lock` | server process | exclusive, non-blocking | whole life, from before engine/migrations |
+   | `*.control.lock` | CLI | exclusive, blocking within the startup budget | start orchestration **and** the entire stop sequence |
+
+   The control lock is held for the full shutdown path — signalling, waiting and confirmation — and is
+   released only when the stop is confirmed or the 10 s stop budget expires. Both locks use
+   `fcntl.flock` on POSIX (`msvcrt.locking` on Windows). Lock files are **never unlinked**, not even
+   when they look stale: removing a file another process holds open breaks mutual exclusion, and an
+   advisory lock is already released by the OS when its holder dies.
+
+6. *Acquisition order, single startup budget, no deadlock.* CLI: take `control` → probe handshake →
+   spawn → child takes `server` → health and identity check → write record → release `control`. The
+   server never takes `control`; the CLI never takes `server`, so there is no inversion. The startup
+   budget is a **single 15 s window measured on a monotonic clock** covering lock acquisition, spawn,
+   handshake and record write; exceeding it fails the start with exit 3.
+
+7. *Ownership is proven, never assumed.* A server is recorded as `managed=true` only when **all** of
+   the following hold: the child was spawned by this CLI in this invocation; the process identity
+   captured right after `Popen` (pid, start time, executable) still matches the OS; the handshake
+   reports `instance_id` equal to the UUID this CLI generated; and `database_identity` matches the
+   local canonical value. If the port answers with a **different** `instance_id`, a concurrent server
+   won the race: the CLI reuses it as an unmanaged server, never writes a managed record and never
+   claims ownership.
+
+8. *Stop proof, pidfd and the control lock.* `server stop` requires `managed=true`, matching process
+   identity, matching database identity and a matching `instance_id` from the API. It holds
+   `control` for the whole sequence, then on Linux opens `os.pidfd_open(pid)`, re-reads start time and
+   executable and compares them with the pre-open values, and signals through
+   `signal.pidfd_send_signal(pidfd, signal.SIGTERM)`. If pidfd is unavailable, or any verification
+   fails, the stop is **refused** (exit 1) without signalling — there is no racy fallback. The CLI
+   waits up to 10 s with `control` held and reports success or failure. **No automatic `SIGKILL`.**
+
+9. *Cleanup of a failed child uses the same proof.* A child that does not become healthy may be
+   terminated only after verifying pid, start time and executable through a pidfd opened for that
+   child; without pidfd or with any mismatch the CLI reports the child and leaves it to the operator.
+   No insecure fallback, no escalation.
+
+10. *Entry points and `create_app`.* All supported entry points (`python -m orbit`, `orbit serve`,
+    `orbit server start` and CLI auto-start, which converge on one bootstrap) acquire the lifetime
+    lock before constructing the engine, running migrations or binding. `create_app` remains a pure
+    factory: embedded usage (tests, ASGI transports) gets an `instance_id` but takes no lock and is
+    explicitly outside the exclusivity contract; tests that need exclusivity use the bootstrap on an
+    ephemeral port. A regression test asserts the lock precedes `create_engine`.
+
+11. *Explicit URL, `serve` and non-starting commands.* `--url` only connects and disables auto-start.
+    `orbit serve` records itself as `managed=false`. `doctor`, `server status` and `server stop` never
+    start a backend. Other commands may start one unless `--no-start`. `--port 0` is not supported.
+
+12. *Unknown port, stale records, timeouts.* A port occupied by a service failing the handshake is
+    refused with exit 3; the occupant is never signalled and no random port is chosen. A record with a
+    mismatched identity is preserved as `server.json.stale-<timestamp>` under `control`, never
+    overwritten or deleted. Startup budget 15 s; stop budget 10 s.
+
+13. *Records are structural and credential-free.* `server.json` is written from an explicit
+    **allowlist** of typed fields (`schema`, `instance_id`, `pid`, `start_time`, `executable`, `argv`,
+    `host`, `port`, `data_dir`, `database_identity`, `version`, `api_version`, `managed`,
+    `started_at`, `log_path`); unknown fields are rejected on read. No credentials, tokens or
+    environment dumps are ever stored. Redaction applies to free-text diagnostics and logs but **never**
+    to ownership fields, whose values are validated by type and identity comparison instead of string
+    substitution.
+
+14. *File hardening.* Records, locks and logs are created `0600` inside `0700` directories. Lock files
+    are opened with `O_NOFOLLOW` and must be regular files owned by the current user with mode `0600`
+    and `st_nlink == 1`; a symlink, foreign owner, wrong mode or hardlinked lock causes a refusal.
+    Lock files are never deleted.
+
+15. *Legacy servers and platform scope.* Servers from binaries predating this ADR take no lifetime
+    lock and report no `instance_id`: they are reusable through the API, never managed, never
+    stoppable, and give **no exclusivity guarantee** — stated in the release notes, not hidden.
+    Automatic migration of legacy servers is out of scope. Linux (x86_64/ARM64) is the homologated
+    target; Windows is designed behind small abstractions but `server stop` needs pidfd and therefore
+    refuses there in this milestone, so no support is claimed.
+
+**Alternatives.** *Per-`data_dir` lock*: rejected — two data dirs can share one database.
+*Inode-based identity*: rejected — unstable across restore/replace; hardlinks are detected separately.
+*Deleting stale lock files*: rejected — breaks the advisory inode guarantee. *Single lock for start and
+life*: rejected — start/stop would block on a live server. *pidfd fallback*: rejected — a racy stop is
+worse than a refused one. *Automatic SIGKILL*: rejected. *Random free port*: rejected — hides
+conflicts. *Hardlinks or network filesystems*: rejected as unverifiable in this version. *Assuming
+ownership when any server answers on the port*: rejected — the instance UUID is the proof.
+
+**Consequences and trade-offs.** The `/system/info` additions (`instance_id`, `database_identity`) are
+additive but are backend edits needing their own approval and contract tests; `ORBIT_INSTANCE_ID` is an
+additive environment input. Locks live next to the database, so read-only or network media cannot host
+a managed server — acceptable because the server writes the WAL anyway. Stops are conservative: a hung
+server requires an operator. Legacy servers keep working without protection, and Windows stops are
+unsupported in this milestone.
+
+**Security constraints.** Loopback-only URLs (ADR-022 §4); no proxy, no redirects. Signals only after
+full identity verification, only through pidfd, with `control` held for the whole sequence. Lock and
+record paths derive from the database identity, so they share the data directory's trust boundary
+(`0700`, user-owned); lock files are additionally hardened against symlinks and foreign owners.
+Records contain no secrets, and redaction never rewrites identity fields.
+
+**Testing strategy.** Unit: identity normalisation (relative, `..`, symlink to file and parent,
+`database_url` variants, non-file URL rejection), stability before/after creation, full SHA-256 value,
+hardlink refusal, record allowlist and unknown-field rejection, atomic write and permissions, lock-file
+hardening (symlink, mode, owner, `st_nlink`), identity comparison matrix, `run_server` locking before
+`create_engine`, redaction limited to diagnostics. Concurrency with real processes: two `serve` on one
+database → exactly one wins; two `server start` → one server and both CLIs see the same `instance_id`;
+distinct `data_dir`s sharing one `database_url` → same locks; simultaneous first start on a
+not-yet-created database; symlinked vs real path → shared lock; hardlinked database → refusal;
+`kill -9` → lock released and next start works; concurrent start + stop → bounded, `control` held until
+confirmation. Racing server: a foreign server answering on the port with a different `instance_id` →
+reuse, no managed record. PID recycled: record with a live foreign PID and mismatched start time →
+stop refuses. TCP: unknown service → refusal without touching it; legacy server → reusable but not
+stoppable; server ignoring `SIGTERM` → 10 s timeout reported, no `SIGKILL`.
+
+**Acceptance criteria.** Managed records only for servers whose `instance_id` matches the UUID this CLI
+generated; one canonical identity for every alias except hardlinks (refused); lifetime lock acquired
+before any SQLite open and migrations in every supported entry point; no lock file ever deleted and all
+locks hardened; `control` held through the whole stop sequence; stop refuses on any mismatch or when
+pidfd is unavailable; no `SIGKILL`; `--url` never spawns; `doctor`/`server status`/`server stop` never
+spawn; unknown port refused; stale record preserved; single 15 s monotonic startup budget; 10 s stop
+budget; records allowlisted and credential-free; files `0600` in `0700`; legacy servers reusable and
+never managed; Linux concurrency tests green.
+
+**Known limitations.** Hardlinks are unsupported (detected only when the file exists); network
+filesystems and non-file databases are outside the guarantees; legacy servers provide no exclusivity;
+`create_app` embedded usage is unprotected by design; records give no cryptographic proof; redaction is
+best-effort for third-party output; logs are not rotated; `server stop` is unavailable on Windows;
+`--port 0` is unsupported.
+
+**Pending decisions.** Windows stop strategy (needs a pidfd equivalent); log rotation policy (CLI.5);
+whether `--port 0` should exist; automatic migration of legacy servers.
